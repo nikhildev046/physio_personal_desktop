@@ -10,6 +10,8 @@ on:
 
 jobs:
   build:
+    permissions:
+      contents: write # required for tauri-action to create the GitHub Release
     strategy:
       fail-fast: false
       matrix:
