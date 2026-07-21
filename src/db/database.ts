@@ -1,5 +1,5 @@
 import Database from "@tauri-apps/plugin-sql";
-import { toISO, toHM, todayISO } from "../lib/date";
+import { toISO, toHM } from "../lib/date";
 import type { Patient, Session, Payment, Plan, Template, Backup, Stats, Billing, PaidState } from "../types";
 
 type Param = string | number | null;
