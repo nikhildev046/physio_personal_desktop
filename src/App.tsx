@@ -1,5 +1,7 @@
+import { useEffect } from "react";
 import { HashRouter, Routes, Route, NavLink, Outlet } from "react-router-dom";
 import { Icon } from "./ui/components";
+import { seedExercisesIfEmpty, seedFindingsIfEmpty } from "./db/database";
 import appIcon from "./assets/app-icon.png";
 import Dashboard from "./screens/Dashboard";
 import Patients from "./screens/Patients";
@@ -9,11 +11,20 @@ import SessionForm from "./screens/SessionForm";
 import Calendar from "./screens/Calendar";
 import Payments from "./screens/Payments";
 import Settings from "./screens/Settings";
+import ExerciseLibrary from "./screens/ExerciseLibrary";
+import ExerciseForm from "./screens/ExerciseForm";
+import ProtocolList from "./screens/ProtocolList";
+import ProtocolForm from "./screens/ProtocolForm";
+import StageEditor from "./screens/StageEditor";
+import PatientProtocol from "./screens/PatientProtocol";
+import ProtocolMap from "./screens/ProtocolMap";
 
 const NAV = [
   { to: "/", icon: "dashboard", label: "Dashboard" },
   { to: "/patients", icon: "patients", label: "Patients" },
   { to: "/calendar", icon: "calendar", label: "Calendar" },
+  { to: "/exercises", icon: "exercises", label: "Exercises" },
+  { to: "/protocols", icon: "protocols", label: "Protocols" },
   { to: "/payments", icon: "payments", label: "Payments" },
   { to: "/settings", icon: "settings", label: "Settings" },
 ];
@@ -50,6 +61,7 @@ function Shell() {
 }
 
 export default function App() {
+  useEffect(() => { seedExercisesIfEmpty(); seedFindingsIfEmpty(); }, []);
   return (
     <HashRouter>
       <Routes>
@@ -62,6 +74,16 @@ export default function App() {
           <Route path="/patients/:id/session/new" element={<SessionForm />} />
           <Route path="/session/:sid" element={<SessionForm />} />
           <Route path="/calendar" element={<Calendar />} />
+          <Route path="/exercises" element={<ExerciseLibrary />} />
+          <Route path="/exercises/new" element={<ExerciseForm />} />
+          <Route path="/exercises/:id" element={<ExerciseForm />} />
+          <Route path="/protocols" element={<ProtocolList />} />
+          <Route path="/protocols/new" element={<ProtocolForm />} />
+          <Route path="/protocols/:id" element={<ProtocolForm />} />
+          <Route path="/protocols/:pid/stages/:sid" element={<StageEditor />} />
+          <Route path="/protocols/:pid/map" element={<ProtocolMap />} />
+          <Route path="/patient-protocol/:id" element={<PatientProtocol />} />
+          <Route path="/patient-protocol/:ppid/map" element={<ProtocolMap />} />
           <Route path="/payments" element={<Payments />} />
           <Route path="/settings" element={<Settings />} />
         </Route>

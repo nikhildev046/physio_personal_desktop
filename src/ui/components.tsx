@@ -76,6 +76,8 @@ const PATHS: Record<string, string> = {
   calendar: "M7 2v2M17 2v2M3 8h18M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z",
   payments: "M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm14 7a2 2 0 1 1 0-4",
   settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm8-3a8 8 0 0 0-.2-1.8l2-1.6-2-3.4-2.4 1a8 8 0 0 0-3-1.8L14 1h-4l-.4 2.6a8 8 0 0 0-3 1.8l-2.4-1-2 3.4 2 1.6A8 8 0 0 0 4 12a8 8 0 0 0 .2 1.8l-2 1.6 2 3.4 2.4-1a8 8 0 0 0 3 1.8L10 23h4l.4-2.6a8 8 0 0 0 3-1.8l2.4 1 2-3.4-2-1.6A8 8 0 0 0 20 12Z",
+  exercises: "M6.5 6.5 17.5 17.5M4 7l3-3 3 3-3 3-3-3Zm10 10 3-3 3 3-3 3-3-3Z",
+  protocols: "M6 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm0 4v8m0 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm12-4a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm0 0H10m8 0v0M8 18h4a2 2 0 0 0 2-2v-4",
 };
 export function Icon({ name, filled = false }: { name: string; filled?: boolean }) {
   const fillIcons = ["dashboard"];

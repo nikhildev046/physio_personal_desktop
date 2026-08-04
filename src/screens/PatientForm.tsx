@@ -25,11 +25,13 @@ export default function PatientForm() {
   async function onSave() {
     setError("");
     if (!name.trim()) return setError("Name is required.");
-    if (!(parseInt(age, 10) > 0)) return setError("A valid age is required.");
+    const ageNum = parseInt(age, 10);
+    if (!(ageNum >= 1 && ageNum <= 120)) return setError("Please enter an age between 1 and 120.");
     if (phone.replace(/\D/g, "").length < 10) return setError("A valid phone number is required.");
     const dup = await findPatientByPhone(phone, editId);
-    if (dup) return setError(`This phone number is already saved for ${dup.name}.`);
-    await savePatient({ id: editId, name: name.trim(), age: parseInt(age, 10), phone: phone.trim(), condition, notes });
+    if (dup) return setError(`This phone number is already saved for ${dup.name}. Each patient must have a unique phone number.`);
+    if (!confirm(editId ? `Save changes to ${name.trim()}?` : `Add ${name.trim()} (age ${ageNum})?`)) return;
+    await savePatient({ id: editId, name: name.trim(), age: ageNum, phone: phone.trim(), condition, notes });
     nav(-1);
   }
 
@@ -38,7 +40,7 @@ export default function PatientForm() {
       <button onClick={() => nav(-1)} className="text-brand text-sm font-semibold mb-3">← Back</button>
       <h1 className="text-2xl font-extrabold text-ink mb-5">{editId ? "Edit patient" : "New patient"}</h1>
       <Field label="Full name *" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Priya Sharma" />
-      <Field label="Age *" value={age} onChange={(e) => setAge(e.target.value)} placeholder="e.g. 34" inputMode="numeric" />
+      <Field label="Age *" value={age} onChange={(e) => setAge(e.target.value.replace(/[^\d]/g, "").slice(0, 3))} placeholder="e.g. 34" inputMode="numeric" />
       <Field label="Phone *" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. +91 90000 00000" />
       <Field label="Condition / diagnosis" value={condition} onChange={(e) => setCondition(e.target.value)} placeholder="e.g. Lower back pain" />
       <Field label="Notes" textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="History, precautions…" />

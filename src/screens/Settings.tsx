@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Card, Button, Field } from "../ui/components";
 import {
   getSetting, setSetting, listTemplates, saveTemplate, deleteTemplate,
+  updateConsultFee, findTemplateByName,
 } from "../db/database";
 import { formatMoney, parseMoney } from "../lib/money";
 import { exportBackup, importBackup } from "../lib/backup";
@@ -10,6 +11,8 @@ import type { Template } from "../types";
 export default function Settings() {
   const [fee, setFee] = useState("");
   const [feeSaved, setFeeSaved] = useState(false);
+  const [clinicName, setClinicName] = useState("");
+  const [therapistName, setTherapistName] = useState("");
   const [packages, setPackages] = useState<Template[]>([]);
   const [monthlies, setMonthlies] = useState<Template[]>([]);
   const [busy, setBusy] = useState(false);
@@ -17,13 +20,18 @@ export default function Settings() {
 
   const load = useCallback(async () => {
     setFee((await getSetting("default_consult_fee")) || "500");
+    setClinicName((await getSetting("clinic_name")) || "");
+    setTherapistName((await getSetting("therapist_name")) || "");
     setPackages(await listTemplates("package"));
     setMonthlies(await listTemplates("monthly"));
   }, []);
   useEffect(() => { load(); }, [load]);
 
   async function saveFee() {
-    await setSetting("default_consult_fee", String(parseMoney(fee) || 0));
+    const amt = parseMoney(fee);
+    if (!(amt > 0)) { alert("Consultation fee must be greater than 0."); return; }
+    if (!confirm(`Update consultation fee to ${formatMoney(amt)}? New sessions will use this. Past sessions keep their current fee and are not affected.`)) return;
+    await updateConsultFee(amt);
     setFeeSaved(true); setTimeout(() => setFeeSaved(false), 1500);
   }
 
@@ -49,6 +57,18 @@ export default function Settings() {
   return (
     <div className="p-8 max-w-2xl mx-auto">
       <h1 className="text-2xl font-extrabold text-ink mb-6">Settings</h1>
+
+      {/* Clinic details (branding for PDFs) */}
+      <Card className="mb-5">
+        <h2 className="font-bold text-ink mb-1">Clinic details</h2>
+        <p className="text-dim text-sm mb-3">Shown on the Exercise Program &amp; Session Summary PDFs.</p>
+        <Field label="Clinic name" value={clinicName}
+          onChange={(e) => { setClinicName(e.target.value); setSetting("clinic_name", e.target.value.trim()); }}
+          placeholder="e.g. Sunrise Physiotherapy" />
+        <Field label="Therapist name (optional)" value={therapistName}
+          onChange={(e) => { setTherapistName(e.target.value); setSetting("therapist_name", e.target.value.trim()); }}
+          placeholder="e.g. Dr. A. Sharma (PT)" />
+      </Card>
 
       {/* Consultation fee */}
       <Card className="mb-5">
@@ -90,8 +110,13 @@ function TemplateSection({ title, type, hasSessions, items, reload }:
   const [adding, setAdding] = useState(false);
 
   async function add() {
-    if (!name.trim() || !(parseMoney(amount) > 0)) return;
-    if (hasSessions && !(parseInt(sessions, 10) > 0)) return;
+    const label = type === "package" ? "package" : "monthly plan";
+    if (!name.trim()) { alert(`Give this ${label} a name.`); return; }
+    if (!(parseMoney(amount) > 0)) { alert("Amount must be greater than 0."); return; }
+    if (hasSessions && !(parseInt(sessions, 10) > 0)) { alert("Enter the number of sessions in the package."); return; }
+    const dup = await findTemplateByName(type, name);
+    if (dup) { alert(`A ${label} named "${dup.name}" already exists.`); return; }
+    if (!confirm(`Add ${name.trim()} (${formatMoney(parseMoney(amount))})?`)) return;
     await saveTemplate({
       type, name: name.trim(), amount: parseMoney(amount),
       sessions_total: hasSessions ? parseInt(sessions, 10) : null,

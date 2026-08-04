@@ -3,11 +3,12 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Card, Button, StatusBadge } from "../ui/components";
 import {
   getPatient, listSessions, listPayments, computeBilling, savePayment,
-  deletePayment, deletePatient,
+  deletePayment,
+  listPatientProtocols, listProtocols, listStages, assignProtocol, deletePatientProtocol,
 } from "../db/database";
 import { prettyDate, prettyTime, todayISO } from "../lib/date";
 import { formatMoney, parseMoney } from "../lib/money";
-import type { Patient, Session, Payment, PaidState } from "../types";
+import type { Patient, Session, Payment, PaidState, PatientProtocol, Protocol, Stage } from "../types";
 
 export default function PatientProfile() {
   const nav = useNavigate();
@@ -20,6 +21,10 @@ export default function PatientProfile() {
   const [outstanding, setOutstanding] = useState(0);
   const [paidMap, setPaidMap] = useState<Record<number, PaidState>>({});
   const [payAmt, setPayAmt] = useState("");
+  const [pProtocols, setPProtocols] = useState<PatientProtocol[]>([]);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [templates, setTemplates] = useState<Protocol[]>([]);
+  const [startPick, setStartPick] = useState<{ protocolId: number; name: string; stages: Stage[] } | null>(null);
 
   const load = useCallback(async () => {
     setP(await getPatient(pid));
@@ -27,7 +32,32 @@ export default function PatientProfile() {
     setPayments(await listPayments(pid));
     const b = await computeBilling(pid);
     setPaid(b.paid); setOutstanding(b.outstanding); setPaidMap(b.paidMap);
+    setPProtocols(await listPatientProtocols(pid));
   }, [pid]);
+
+  const openAssign = async () => {
+    const existing = await listPatientProtocols(pid);
+    if (existing.some((x) => x.status === "active")) { alert("This patient already has an active protocol. End it first."); return; }
+    setTemplates(await listProtocols());
+    setAssignOpen(true);
+  };
+  const pickProtocol = async (protocolId: number) => {
+    const proto = templates.find((t) => t.id === protocolId);
+    const stages = await listStages(protocolId);
+    setAssignOpen(false);
+    if (stages.length === 0) { const ppid = await assignProtocol(pid, protocolId); nav(`/patient-protocol/${ppid}`); return; }
+    setStartPick({ protocolId, name: proto?.name || "Protocol", stages });
+  };
+  const confirmStart = async (stageId: number) => {
+    if (!startPick) return;
+    const { protocolId } = startPick; setStartPick(null);
+    const ppid = await assignProtocol(pid, protocolId, stageId);
+    nav(`/patient-protocol/${ppid}`);
+  };
+  const removeProtocol = async (x: PatientProtocol) => {
+    if (!confirm("Remove this assigned protocol and its history?")) return;
+    await deletePatientProtocol(x.id!); load();
+  };
 
   useEffect(() => { load(); }, [load]);
 
@@ -37,10 +67,10 @@ export default function PatientProfile() {
     await savePayment({ patient_id: pid, amount: amt, date: todayISO() });
     setPayAmt(""); load();
   }
-  async function onDeletePatient() {
-    if (!confirm("Delete this patient and all their sessions and payments?")) return;
-    await deletePatient(pid); nav("/patients");
-  }
+  const painPts = sessions
+    .filter((s) => s.pain_score != null && s.status !== "cancelled")
+    .slice().sort((a, b) => (a.date + (a.time || "") < b.date + (b.time || "") ? -1 : 1))
+    .map((s) => ({ date: s.date, pain: s.pain_score as number }));
 
   if (!p) return null;
   return (
@@ -56,7 +86,6 @@ export default function PatientProfile() {
         {p.notes && <p className="text-faint text-sm mt-1">{p.notes}</p>}
         <div className="flex gap-2 mt-3 pt-3 border-t border-border2">
           <Button kind="secondary" className="flex-1" onClick={() => nav(`/patients/${pid}/edit`)}>Edit</Button>
-          <Button kind="danger" className="flex-1" onClick={onDeletePatient}>Delete</Button>
         </div>
       </Card>
 
@@ -77,6 +106,34 @@ export default function PatientProfile() {
           <Button onClick={recordPayment}>Record</Button>
         </div>
       </Card>
+
+      {painPts.length >= 2 && (
+        <Card className="mb-5">
+          <div className="text-[11px] font-semibold text-dim mb-2">Pain trend (0–10)</div>
+          <PainChart pts={painPts} />
+        </Card>
+      )}
+
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="text-lg font-bold text-ink">Protocols</h2>
+        <button onClick={openAssign} className="text-brand font-bold text-sm">+ Assign</button>
+      </div>
+      {pProtocols.length === 0 ? (
+        <Card className="mb-6"><p className="text-faint text-sm">No protocols assigned. Tap “+ Assign” to start one.</p></Card>
+      ) : (
+        <div className="flex flex-col gap-2.5 mb-6">
+          {pProtocols.map((x) => (
+            <Card key={x.id} className="flex items-center gap-3">
+              <button className="flex-1 text-left" onClick={() => nav(`/patient-protocol/${x.id}`)}>
+                <div className="font-bold text-ink">{x.name || "Protocol"}</div>
+                <div className="text-xs text-dim">{x.start_date ? `from ${prettyDate(x.start_date)}` : "assigned"}</div>
+              </button>
+              <span className={`text-xs font-bold capitalize ${x.status === "active" ? "text-brand" : "text-faint"}`}>{x.status}</span>
+              <button onClick={() => removeProtocol(x)} className="text-bad text-xs font-semibold">Remove</button>
+            </Card>
+          ))}
+        </div>
+      )}
 
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-lg font-bold text-ink">Sessions ({sessions.length})</h2>
@@ -117,6 +174,61 @@ export default function PatientProfile() {
           ))}
         </div>
       )}
+
+      {assignOpen && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-6 z-50" onClick={() => setAssignOpen(false)}>
+          <div className="bg-surface border border-border2 rounded-2xl p-5 w-full max-w-md max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-extrabold text-ink mb-3">Assign a protocol</h3>
+            {templates.length === 0 ? (
+              <p className="text-faint text-sm">No protocols yet. Create one in the Protocols section.</p>
+            ) : templates.map((t) => (
+              <button key={t.id} onClick={() => pickProtocol(t.id!)} className="w-full text-left py-3 border-b border-border2 last:border-0">
+                <div className="font-semibold text-ink">{t.name}</div>
+                {!!t.description && <div className="text-xs text-dim line-clamp-2">{t.description}</div>}
+              </button>
+            ))}
+            <Button kind="secondary" onClick={() => setAssignOpen(false)} className="w-full mt-3">Cancel</Button>
+          </div>
+        </div>
+      )}
+
+      {startPick && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-6 z-50" onClick={() => setStartPick(null)}>
+          <div className="bg-surface border border-border2 rounded-2xl p-5 w-full max-w-md max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-extrabold text-ink mb-1">Start stage</h3>
+            <p className="text-dim text-sm mb-3">{startPick.name} — where should this patient begin?</p>
+            {startPick.stages.map((s) => (
+              <button key={s.id} onClick={() => confirmStart(s.id!)} className="w-full text-left py-3 border-b border-border2 last:border-0">
+                <div className="font-semibold text-ink">{s.label}</div>
+                {!!s.note && <div className="text-xs text-dim line-clamp-2">{s.note}</div>}
+              </button>
+            ))}
+            <Button kind="secondary" onClick={() => setStartPick(null)} className="w-full mt-3">Cancel</Button>
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+function PainChart({ pts }: { pts: { date: string; pain: number }[] }) {
+  const W = 560, H = 130, padX = 26, padY = 14;
+  const n = pts.length;
+  const x = (i: number) => padX + (i * (W - padX * 2)) / Math.max(1, n - 1);
+  const y = (v: number) => padY + ((10 - v) * (H - padY * 2)) / 10;
+  const line = pts.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.pain).toFixed(1)}`).join(" ");
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ maxHeight: 150 }}>
+      {[0, 5, 10].map((g) => (
+        <g key={g}>
+          <line x1={padX} y1={y(g)} x2={W - padX} y2={y(g)} stroke="#242E3C" strokeWidth={1} />
+          <text x={4} y={y(g) + 3} fontSize={9} fill="#5C6675">{g}</text>
+        </g>
+      ))}
+      <path d={line} fill="none" stroke="#0EA5A4" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+      {pts.map((p, i) => (
+        <circle key={i} cx={x(i)} cy={y(p.pain)} r={3.5} fill="#0EA5A4" stroke="#0B0E14" strokeWidth={1.5} />
+      ))}
+    </svg>
   );
 }
